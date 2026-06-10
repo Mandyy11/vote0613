@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>课堂作品投票站</title>
+  <style>
+    /* ===== 全局基础 ===== */
+    *, *::before, *::after { box-sizing: border-box; }
+    :root {
+      --主色: #1e3a8a;
+      --主色浅: #3b82f6;
+      --危险: #dc2626;
+      --背景: #f8fafc;
+      --卡片: #ffffff;
+      --边框: #e2e8f0;
+      --文字: #0f172a;
+      --弱文字: #64748b;
+      --金: linear-gradient(135deg, #fde047, #d97706);
+      --银: linear-gradient(135deg, #e5e7eb, #71717a);
+      --铜: linear-gradient(135deg, #f59e0b, #78350f);
+    }
+    html, body {
+      margin: 0; padding: 0;
+      font-family: system-ui, -apple-system, "Microsoft YaHei", "PingFang SC", sans-serif;
+      background: var(--背景);
+      color: var(--文字);
+      min-height: 100vh;
+    }
+    body { display: flex; flex-direction: column; min-height: 100vh; }
+
+    /* ===== 顶栏 ===== */
+    header {
+      background: var(--主色); color: white;
+      padding: 16px 24px;
+      display: flex; justify-content: space-between; align-items: center;
+      flex-wrap: wrap; gap: 12px;
+    }
+    header h1 { margin: 0; font-size: 20px; font-weight: 600; }
+    .导航 { display: flex; gap: 8px; }
+    .导航 button {
+      background: rgba(255,255,255,0.15);
+      color: white; border: none;
+      padding: 8px 14px; border-radius: 6px;
+      cursor: pointer; font-size: 14px;
+    }
+    .导航 button:hover { background: rgba(255,255,255,0.28); }
+
+    /* ===== 主区 ===== */
+    main { flex: 1; padding: 24px; max-width: 960px; width: 100%; margin: 0 auto; }
+    .视图 { display: none; }
+    .视图.可见 { display: block; animation: 渐入 .25s ease-out; }
+    @keyframes 渐入 { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+    h2 { margin-top: 0; font-size: 22px; }
+    h3 { margin-top: 0; font-size: 16px; }
+
+    /* ===== 通用按钮 ===== */
+    .按钮 {
+      display: inline-block; background: var(--主色); color: white;
+      border: none; padding: 12px 22px; border-radius: 8px;
+      font-size: 16px; cursor: pointer; font-weight: 600;
+      transition: background .15s;
+    }
+    .按钮:hover:not(:disabled) { background: var(--主色浅); }
+    .按钮:disabled { background: #cbd5e1; cursor: not-allowed; color: #fff; }
+    .按钮.危险 { background: var(--危险); }
+    .按钮.危险:hover:not(:disabled) { background: #b91c1c; }
+    .按钮.次要 { background: transparent; color: var(--主色); border: 1px solid var(--主色); }
+    .按钮.次要:hover:not(:disabled) { background: var(--主色); color: white; }
+
+    /* ===== 块容器 ===== */
+    .块 { background: var(--卡片); padding: 24px; border-radius: 12px; margin-bottom: 16px;
+          box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
+
+    /* ===== 设置页 ===== */
+    textarea {
+      width: 100%; min-height: 240px; padding: 12px;
+      border-radius: 8px; border: 1px solid var(--边框);
+      font-family: inherit; font-size: 15px; resize: vertical;
+    }
+    .说明 { color: var(--弱文字); font-size: 14px; margin: 0 0 12px; line-height: 1.6; }
+
+    /* ===== 提示条 ===== */
+    .提示 {
+      padding: 10px 14px; border-radius: 8px; margin: 12px 0;
+      background: #fef3c7; color: #92400e; font-size: 14px;
+    }
+    .提示.成功 { background: #dcfce7; color: #166534; }
+    .提示.错误 { background: #fee2e2; color: #991b1b; }
+    .提示[hidden] { display: none; }
+
+    /* ===== 投票页 ===== */
+    .候选列表 {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+      gap: 12px; margin: 16px 0 100px;
+    }
+    .候选卡 {
+      background: var(--卡片); padding: 16px; border-radius: 10px;
+      display: flex; justify-content: space-between; align-items: center; gap: 12px;
+      border: 2px solid var(--边框); transition: all .15s;
+      cursor: pointer; user-select: none;
+    }
+    .候选卡:hover { border-color: var(--主色浅); }
+    .候选卡.已选 { border-color: var(--主色); background: #eff6ff; }
+    .候选名 { font-size: 16px; font-weight: 500; word-break: break-all; flex: 1; }
+    .投票切换 {
+      min-width: 72px; padding: 8px 14px; border-radius: 6px;
+      border: none; cursor: pointer; font-weight: 600;
+      background: #e2e8f0; color: var(--文字); font-size: 14px;
+    }
+    .候选卡.已选 .投票切换 { background: var(--主色); color: white; }
+
+    .底部条 {
+      position: sticky; bottom: 0; z-index: 5;
+      background: var(--背景); padding: 14px 0;
+      display: flex; justify-content: space-between; align-items: center;
+      border-top: 1px solid var(--边框); gap: 12px; flex-wrap: wrap;
+    }
+    .计数 { font-size: 15px; color: var(--弱文字); }
+    .计数 strong { color: var(--主色); font-size: 18px; }
+
+    /* ===== 已投页 ===== */
+    .已投块 { text-align: center; padding: 40px 24px; }
+    .已投块 .大标 { font-size: 28px; font-weight: 700; color: var(--主色); margin-bottom: 16px; }
+    .已投块 .选了 { list-style: none; padding: 0; margin: 16px auto; max-width: 400px; }
+    .已投块 .选了 li {
+      background: #eff6ff; padding: 10px 14px; border-radius: 6px;
+      margin-bottom: 8px; font-size: 15px;
+    }
+    .已投块 .操作 { margin-top: 28px; display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+
+    /* ===== 揭晓页 ===== */
+    .揭晓标题 { text-align: center; font-size: 32px; margin: 12px 0 32px; color: var(--主色); }
+    .领奖台 {
+      display: flex; align-items: flex-end; justify-content: center;
+      gap: 16px; margin: 24px 0 32px; min-height: 360px; flex-wrap: wrap;
+    }
+    .奖位 {
+      background: var(--卡片); border-radius: 12px 12px 0 0;
+      padding: 22px 20px 0; text-align: center; min-width: 200px; max-width: 280px;
+      opacity: 0; transform: translateY(40px);
+      transition: opacity .9s ease, transform .9s cubic-bezier(.34,1.56,.64,1);
+      box-shadow: 0 -2px 12px rgba(0,0,0,.08);
+    }
+    .奖位.显现 { opacity: 1; transform: translateY(0); }
+    .奖位 .名次 {
+      font-size: 18px; font-weight: 700; padding: 6px 16px; border-radius: 999px;
+      display: inline-block; color: white; margin-bottom: 14px;
+    }
+    .奖位 .作品 { font-size: 22px; font-weight: 700; margin: 8px 0; word-break: break-all; line-height: 1.4; }
+    .奖位 .票数 { font-size: 16px; color: var(--弱文字); margin-bottom: 18px; }
+    .奖位.金 .名次 { background: var(--金); color: #78350f; }
+    .奖位.金 .作品 { font-size: 28px; }
+    .奖位.银 .名次 { background: var(--银); color: #1f2937; }
+    .奖位.铜 .名次 { background: var(--铜); }
+    .奖位.金 .台座 { height: 200px; background: var(--金); color: #78350f; }
+    .奖位.银 .台座 { height: 140px; background: var(--银); color: #1f2937; }
+    .奖位.铜 .台座 { height: 100px; background: var(--铜); color: white; }
+    .台座 {
+      margin: 16px -20px 0;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 48px; font-weight: 800;
+      font-family: Georgia, serif;
+    }
+
+    /* ===== 全票数表 ===== */
+    .票数表 { font-size: 14px; }
+    .票数表 table { width: 100%; border-collapse: collapse; }
+    .票数表 th, .票数表 td { padding: 8px 12px; text-align: left; border-bottom: 1px solid var(--边框); }
+    .票数表 th { color: var(--弱文字); font-weight: 500; }
+    .票数表 td { color: var(--文字); }
+    .票数表 td:last-child, .票数表 th:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+
+    /* ===== 页脚 ===== */
+    footer {
+      padding: 14px 24px; border-top: 1px solid var(--边框);
+      display: flex; justify-content: space-between; align-items: center;
+      color: var(--弱文字); font-size: 13px; flex-wrap: wrap; gap: 12px;
+    }
+    #彩蛋点 {
+      cursor: pointer; user-select: none;
+      padding: 4px 10px; color: #cbd5e1; font-size: 18px;
+    }
+    #揭晓入口 { padding: 6px 14px; font-size: 13px; }
+    [hidden] { display: none !important; }
+
+    /* ===== 行内工具 ===== */
+    .行 { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+    .空状态 { text-align: center; color: var(--弱文字); padding: 40px 20px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>🗳️ 课堂作品投票站</h1>
+    <div class="导航">
+      <button id="导航-投票">投票</button>
+      <button id="导航-设置">设置</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- ============================================================
+         视图 1:设置页(候选名单 + 管理面板)
+         ============================================================ -->
+    <section class="视图" id="视图-设置">
+      <div class="块">
+        <h2>候选作品名单</h2>
+        <p class="说明">
+          每行一个名字。空行、前后空格会自动忽略,重复的名字会自动去重。<br>
+          示例:可以是「吴同学-第三周练习」「张同学-猫咪图鉴」这种带姓名的标题。
+        </p>
+        <textarea id="名单输入" placeholder="作品 1&#10;作品 2&#10;吴同学 - 第三周练习&#10;..."></textarea>
+        <div id="名单提示" class="提示" hidden></div>
+        <div class="行" style="margin-top: 12px;">
+          <button class="按钮" id="按钮-保存名单">保存名单</button>
+          <button class="按钮 次要" id="按钮-去投票" hidden>前往投票页 →</button>
+        </div>
+      </div>
+
+      <div class="块" id="管理面板" hidden>
+        <h2>管理面板</h2>
+        <div class="行" style="margin-bottom: 12px;">
+          <span>已记录投票人:<strong id="投票人数">0</strong> 位</span>
+          <span style="color: var(--弱文字);">·</span>
+          <span>候选作品:<strong id="候选数">0</strong> 个</span>
+        </div>
+        <h3 style="margin-top: 16px;">当前票数</h3>
+        <div class="票数表"><table id="实时票数表"><thead><tr><th>候选作品</th><th>票数</th></tr></thead><tbody></tbody></table></div>
+        <div class="行" style="margin-top: 20px;">
+          <button class="按钮 危险" id="按钮-重置">⚠️ 重置全部数据</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         视图 2:投票页
+         ============================================================ -->
+    <section class="视图" id="视图-投票">
+      <h2>请勾选你心目中的优秀作品</h2>
+      <p class="说明">可多选,每个作品只能投 1 票。选好后点底部「提交我的投票」。</p>
+      <div class="候选列表" id="候选列表"></div>
+      <div class="底部条">
+        <div class="计数">已选 <strong id="已选数">0</strong> / 共 <strong id="总数">0</strong></div>
+        <button class="按钮" id="按钮-提交" disabled>提交我的投票</button>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         视图 3:已投确认页
+         ============================================================ -->
+    <section class="视图" id="视图-已投">
+      <div class="块 已投块">
+        <div class="大标">✅ 投票完成,谢谢</div>
+        <div>你为下列作品投了一票:</div>
+        <ul class="选了" id="已投选了"></ul>
+        <div class="操作">
+          <button class="按钮" id="按钮-下一位">下一位投票人 →</button>
+          <button class="按钮 次要" id="按钮-重投">我要修改我的投票</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         视图 4:揭晓页(隐藏入口)
+         ============================================================ -->
+    <section class="视图" id="视图-揭晓">
+      <div class="揭晓标题">🏆 TOP 3 揭晓</div>
+      <div class="领奖台" id="领奖台"></div>
+      <div class="块">
+        <h3>完整票数(老师对账用)</h3>
+        <div class="票数表"><table id="完整票数表"><thead><tr><th>候选作品</th><th>票数</th></tr></thead><tbody></tbody></table></div>
+      </div>
+      <div style="text-align: center; margin: 24px 0;">
+        <button class="按钮 次要" id="按钮-离开揭晓">返回投票页</button>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span>课堂作品投票站 · 单机离线版 · 数据存于浏览器本地</span>
+    <span class="行">
+      <span id="彩蛋点" title="🤫">·</span>
+      <button class="按钮 次要" id="揭晓入口" hidden>揭晓 TOP3</button>
+    </span>
+  </footer>
+
+  <script>
+  'use strict';
+
+  /* ============================================================
+     数据层:localStorage 读写
+     ============================================================ */
+  const 存储键 = '投票站';
+
+  function 读取状态() {
+    try {
+      const 原始 = localStorage.getItem(存储键);
+      if (!原始) return { candidates: [], votes: {}, currentVoter: null };
+      const 数据 = JSON.parse(原始);
+      return {
+        candidates: Array.isArray(数据.candidates) ? 数据.candidates : [],
+        votes: (数据.votes && typeof 数据.votes === 'object') ? 数据.votes : {},
+        currentVoter: 数据.currentVoter || null,
+      };
+    } catch (e) {
+      console.warn('localStorage 读取失败,使用空状态', e);
+      return { candidates: [], votes: {}, currentVoter: null };
+    }
+  }
+
+  function 保存状态() {
+    try {
+      localStorage.setItem(存储键, JSON.stringify(状态));
+    } catch (e) {
+      alert('保存失败:' + e.message + '\n可能浏览器禁用了 localStorage,或者磁盘满了。');
+    }
+  }
+
+  function 生成投票人ID() {
+    const 时间戳 = Date.now();
+    const 随机 = Math.random().toString(36).slice(2, 6);
+    return `v_${时间戳}_${随机}`;
+  }
+
+  let 状态 = 读取状态();
+
+  /* ============================================================
+     视图切换
+     ============================================================ */
+  const 视图列表 = ['设置', '投票', '已投', '揭晓'];
+
+  function 切换视图(名) {
+    视图列表.forEach(n => {
+      document.getElementById(`视图-${n}`).classList.toggle('可见', n === 名);
+    });
+    if (名 === '设置') 渲染设置页();
+    if (名 === '投票') 渲染投票页();
+    if (名 === '已投') 渲染已投页();
+    if (名 === '揭晓') 启动揭晓动画();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  /* ============================================================
+     工具函数
+     ============================================================ */
+  function 转义HTML(s) {
+    const div = document.createElement('div');
+    div.textContent = String(s);
+    return div.innerHTML;
+  }
+
+  function 计算票数() {
+    const 票 = {};
+    状态.candidates.forEach(c => { 票[c] = 0; });
+    Object.values(状态.votes).forEach(列 => {
+      if (!Array.isArray(列)) return;
+      列.forEach(c => { if (c in 票) 票[c]++; });
+    });
+    return 票;
+  }
+
+  function 提示(元素, 文本, 类型 = '成功') {
+    元素.textContent = 文本;
+    元素.className = '提示 ' + 类型;
+    元素.hidden = false;
+    clearTimeout(元素._t);
+    元素._t = setTimeout(() => { 元素.hidden = true; }, 3500);
+  }
+
+  /* ============================================================
+     设置页
+     ============================================================ */
+  const 名单输入 = document.getElementById('名单输入');
+  const 名单提示 = document.getElementById('名单提示');
+  const 去投票按钮 = document.getElementById('按钮-去投票');
+
+  function 渲染设置页() {
+    名单输入.value = 状态.candidates.join('\n');
+    const 投票人数 = Object.keys(状态.votes).length;
+    const 管理面板 = document.getElementById('管理面板');
+
+    if (状态.candidates.length > 0) {
+      管理面板.hidden = false;
+      去投票按钮.hidden = false;
+      document.getElementById('投票人数').textContent = 投票人数;
+      document.getElementById('候选数').textContent = 状态.candidates.length;
+      渲染实时票数表();
+    } else {
+      管理面板.hidden = true;
+      去投票按钮.hidden = true;
+    }
+  }
+
+  function 渲染实时票数表() {
+    const 票 = 计算票数();
+    const 排序 = 状态.candidates
+      .map((c, i) => ({ 名: c, 票: 票[c] || 0, 序: i }))
+      .sort((a, b) => b.票 - a.票 || a.序 - b.序);
+    const tbody = document.querySelector('#实时票数表 tbody');
+    tbody.innerHTML = '';
+    排序.forEach(项 => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${转义HTML(项.名)}</td><td>${项.票}</td>`;
+      tbody.appendChild(tr);
+    });
+  }
+
+  document.getElementById('按钮-保存名单').addEventListener('click', () => {
+    const 行 = 名单输入.value.split('\n').map(s => s.trim()).filter(Boolean);
+    const 去重后 = [...new Set(行)];
+    const 去掉数 = 行.length - 去重后.length;
+
+    if (去重后.length === 0) {
+      提示(名单提示, '请至少填写 1 个候选作品', '错误');
+      return;
+    }
+
+    // 若已有投票数据且要删掉某些候选,二次确认
+    if (Object.keys(状态.votes).length > 0) {
+      const 新集 = new Set(去重后);
+      const 删掉 = 状态.candidates.filter(c => !新集.has(c));
+      if (删掉.length > 0) {
+        const ok = confirm(`修改名单会移除这些候选,并清除它们已有的票:\n\n· ${删掉.join('\n· ')}\n\n继续吗?`);
+        if (!ok) return;
+        // 清理 votes 中对已删候选的引用
+        for (const id in 状态.votes) {
+          状态.votes[id] = (状态.votes[id] || []).filter(c => 新集.has(c));
+        }
+      }
+    }
+
+    状态.candidates = 去重后;
+    保存状态();
+
+    let 文本 = `已保存 ${去重后.length} 个候选作品`;
+    if (去掉数 > 0) 文本 += `(已自动去除 ${去掉数} 个重复)`;
+    提示(名单提示, 文本, '成功');
+    渲染设置页();
+  });
+
+  去投票按钮.addEventListener('click', () => 切换视图('投票'));
+
+  document.getElementById('按钮-重置').addEventListener('click', () => {
+    const 投票人数 = Object.keys(状态.votes).length;
+    const 候选数 = 状态.candidates.length;
+    const 一次 = confirm(`将清空所有数据:\n· ${候选数} 个候选作品\n· ${投票人数} 位投票人的投票\n\n此操作不可撤销。继续吗?`);
+    if (!一次) return;
+    const 二次 = confirm('最后确认:真的要清空一切并回到初始状态?');
+    if (!二次) return;
+    localStorage.removeItem(存储键);
+    状态 = 读取状态();
+    切换视图('设置');
+    alert('已重置全部数据。');
+  });
+
+  /* ============================================================
+     投票页
+     ============================================================ */
+  function 渲染投票页() {
+    if (状态.candidates.length === 0) {
+      切换视图('设置');
+      return;
+    }
+    // 没有当前投票人 → 自动生成
+    if (!状态.currentVoter) {
+      状态.currentVoter = 生成投票人ID();
+      状态.votes[状态.currentVoter] = [];
+      保存状态();
+    }
+
+    const 已选 = new Set(状态.votes[状态.currentVoter] || []);
+    const 列表 = document.getElementById('候选列表');
+    列表.innerHTML = '';
+
+    状态.candidates.forEach(候选 => {
+      const 卡 = document.createElement('div');
+      卡.className = '候选卡' + (已选.has(候选) ? ' 已选' : '');
+
+      const 名 = document.createElement('div');
+      名.className = '候选名';
+      名.textContent = 候选;
+
+      const 按 = document.createElement('button');
+      按.className = '投票切换';
+      按.textContent = 已选.has(候选) ? '✓ 已投' : '投一票';
+
+      const 切换 = () => {
+        if (已选.has(候选)) {
+          已选.delete(候选);
+          卡.classList.remove('已选');
+          按.textContent = '投一票';
+        } else {
+          已选.add(候选);
+          卡.classList.add('已选');
+          按.textContent = '✓ 已投';
+        }
+        状态.votes[状态.currentVoter] = [...已选];
+        保存状态();
+        更新计数(已选.size);
+      };
+
+      // 整张卡片可点击,提升触屏可用性;按钮点击阻止冒泡
+      卡.addEventListener('click', 切换);
+      按.addEventListener('click', e => { e.stopPropagation(); 切换(); });
+
+      卡.appendChild(名);
+      卡.appendChild(按);
+      列表.appendChild(卡);
+    });
+
+    更新计数(已选.size);
+  }
+
+  function 更新计数(已选数) {
+    document.getElementById('已选数').textContent = 已选数;
+    document.getElementById('总数').textContent = 状态.candidates.length;
+    document.getElementById('按钮-提交').disabled = 已选数 === 0;
+  }
+
+  document.getElementById('按钮-提交').addEventListener('click', () => {
+    切换视图('已投');
+  });
+
+  /* ============================================================
+     已投确认页
+     ============================================================ */
+  function 渲染已投页() {
+    const 选了 = 状态.votes[状态.currentVoter] || [];
+    const ul = document.getElementById('已投选了');
+    ul.innerHTML = '';
+    if (选了.length === 0) {
+      const li = document.createElement('li');
+      li.textContent = '(没有勾选任何作品)';
+      ul.appendChild(li);
+    } else {
+      选了.forEach(c => {
+        const li = document.createElement('li');
+        li.textContent = c;
+        ul.appendChild(li);
+      });
+    }
+  }
+
+  document.getElementById('按钮-下一位').addEventListener('click', () => {
+    // 清空当前投票人,下一次进投票页会自动生成新 ID
+    状态.currentVoter = null;
+    保存状态();
+    切换视图('投票');
+  });
+
+  document.getElementById('按钮-重投').addEventListener('click', () => {
+    // 不清 currentVoter,回投票页继续编辑这位的选择
+    切换视图('投票');
+  });
+
+  /* ============================================================
+     揭晓页
+     ============================================================ */
+  function 计算TOP3() {
+    const 票 = 计算票数();
+    const 顺序 = 状态.candidates
+      .map((c, i) => ({ 名: c, 票: 票[c] || 0, 序: i }))
+      .sort((a, b) => b.票 - a.票 || a.序 - b.序);
+
+    // 按票数分组并列名次:第 1 名可能有多个并列
+    const 结果 = [];
+    let 当前名次 = 1;
+    for (let i = 0; i < 顺序.length; i++) {
+      if (i > 0 && 顺序[i].票 !== 顺序[i-1].票) {
+        当前名次 = i + 1;
+      }
+      if (当前名次 > 3) break;
+      if (顺序[i].票 === 0) break; // 0 票不上台
+      结果.push({ ...顺序[i], 名次: 当前名次 });
+    }
+    return { TOP3: 结果, 全排序: 顺序 };
+  }
+
+  function 渲染完整票数表(全排序) {
+    const tbody = document.querySelector('#完整票数表 tbody');
+    tbody.innerHTML = '';
+    全排序.forEach(项 => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${转义HTML(项.名)}</td><td>${项.票}</td>`;
+      tbody.appendChild(tr);
+    });
+  }
+
+  function 启动揭晓动画() {
+    const { TOP3, 全排序 } = 计算TOP3();
+    渲染完整票数表(全排序);
+    const 台 = document.getElementById('领奖台');
+    台.innerHTML = '';
+
+    if (TOP3.length === 0) {
+      台.innerHTML = '<p class="空状态">还没有任何投票,无法揭晓 TOP3。<br>先回投票页投几票再来吧。</p>';
+      return;
+    }
+
+    // 按名次分组(支持并列)
+    const 分组 = { 1: [], 2: [], 3: [] };
+    TOP3.forEach(项 => { if (分组[项.名次]) 分组[项.名次].push(项); });
+
+    // 视觉位置顺序:左=银 中=金 右=铜(经典领奖台)
+    const 位置顺序 = [2, 1, 3];
+    const 名次类 = { 1: '金', 2: '银', 3: '铜' };
+    const 名次图标 = { 1: '🥇', 2: '🥈', 3: '🥉' };
+    const 奖位映射 = { 1: [], 2: [], 3: [] };
+
+    位置顺序.forEach(名次 => {
+      分组[名次].forEach(项 => {
+        const 是否并列 = 分组[名次].length > 1;
+        const div = document.createElement('div');
+        div.className = `奖位 ${名次类[名次]}`;
+        const 名次显示 = (是否并列 ? '并列 ' : '') + `${名次图标[名次]} 第 ${名次} 名`;
+        div.innerHTML = `
+          <div class="名次">${名次显示}</div>
+          <div class="作品">${转义HTML(项.名)}</div>
+          <div class="票数">${项.票} 票</div>
+          <div class="台座">${名次}</div>
+        `;
+        台.appendChild(div);
+        奖位映射[名次].push(div);
+      });
+    });
+
+    // 揭晓顺序:3 → 2 → 1,每名次间隔 2 秒
+    const 揭晓序 = [3, 2, 1];
+    let 延迟 = 500;
+    揭晓序.forEach(名次 => {
+      if (奖位映射[名次].length === 0) return;
+      setTimeout(() => {
+        奖位映射[名次].forEach(el => el.classList.add('显现'));
+      }, 延迟);
+      延迟 += 2000;
+    });
+  }
+
+  document.getElementById('按钮-离开揭晓').addEventListener('click', () => {
+    切换视图('投票');
+  });
+
+  /* ============================================================
+     彩蛋:页脚连续点 5 次小圆点 → 显示「揭晓」按钮
+     ============================================================ */
+  let 彩蛋计数 = 0;
+  let 彩蛋计时;
+  document.getElementById('彩蛋点').addEventListener('click', () => {
+    彩蛋计数++;
+    clearTimeout(彩蛋计时);
+    彩蛋计时 = setTimeout(() => { 彩蛋计数 = 0; }, 2000);
+    if (彩蛋计数 >= 5) {
+      document.getElementById('揭晓入口').hidden = false;
+      彩蛋计数 = 0;
+    }
+  });
+  document.getElementById('揭晓入口').addEventListener('click', () => {
+    切换视图('揭晓');
+  });
+
+  /* ============================================================
+     顶栏导航
+     ============================================================ */
+  document.getElementById('导航-投票').addEventListener('click', () => 切换视图('投票'));
+  document.getElementById('导航-设置').addEventListener('click', () => 切换视图('设置'));
+
+  /* ============================================================
+     启动
+     ============================================================ */
+  if (状态.candidates.length === 0) {
+    切换视图('设置');
+  } else {
+    切换视图('投票');
+  }
+  </script>
+</body>
+</html>
